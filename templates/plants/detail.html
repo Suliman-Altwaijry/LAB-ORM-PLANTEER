@@ -23,6 +23,18 @@
             <p dir="auto">{{ plant.local_about|linebreaksbr }}</p>
             <h2 class="subheading">{% translate "Uses" %}</h2>
             <p dir="auto">{{ plant.local_used_for|linebreaksbr }}</p>
+            {% if countries %}
+                <h2 class="subheading">{% translate "Native to" %}</h2>
+                <ul class="country-list">
+                    {% for country in countries %}
+                        <li>
+                            <a class="country-chip" href="{% url 'plants:country' country.pk %}">
+                                <img class="flag" src="{{ country.flag.url }}" alt="">{{ country.local_name }}
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
             <p class="timestamp">{% translate "Added" %} {% include "timestamp.html" with value=plant.created_at %}</p>
             <div class="actions">
                 <a class="button secondary" href="{% url 'plants:update' plant.pk %}">{% translate "Edit plant" %}</a>

@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from PIL import Image
 
-from .models import Comment, Plant
+from .models import Comment, Country, Plant
 
 
 class PlantTests(TestCase):
@@ -40,6 +40,37 @@ class PlantTests(TestCase):
                 response = self.client.get("/plants/all/", filters)
                 self.assertEqual(response.status_code, 200)
                 self.assertSetEqual({plant.name for plant in response.context["plants"]}, names)
+
+    def test_catalog_filters_by_native_country(self):
+        saudi = Country.objects.get(name="Saudi Arabia")
+        italy = Country.objects.get(name="Italy")
+        saudi_natives = {"Arfaj", "Doum palm", "Fringed lavender", "Ghaf", "Hummayd", "Samr", "Sidr"}
+        cases = [
+            ({"country": saudi.pk}, saudi_natives),
+            ({"country": saudi.pk, "category": "tree"}, {"Doum palm", "Ghaf", "Samr", "Sidr"}),
+            ({"country": saudi.pk, "is_edible": "false"}, {"Arfaj", "Samr"}),
+            ({"country": italy.pk}, {"Broccoli", "English lavender", "Golden chain tree", "Rosemary"}),
+        ]
+        for filters, names in cases:
+            with self.subTest(filters=filters):
+                response = self.client.get("/plants/all/", filters)
+                self.assertSetEqual({plant.name for plant in response.context["plants"]}, names)
+        self.assertFalse(Country.objects.filter(name__in=["United Arab Emirates", "Iran"]).exists())
+
+    def test_country_page_lists_its_native_plants(self):
+        sidr = Plant.objects.get(name="Sidr")
+        yemen = Country.objects.get(name="Yemen")
+        kuwait = Country.objects.get(name="Kuwait")
+        country_url = f"/plants/country/{kuwait.pk}/"
+
+        detail = self.client.get(f"/plants/{sidr.pk}/detail/")
+        self.assertContains(detail, f'href="/plants/country/{yemen.pk}/"')
+        self.assertNotContains(detail, f'href="{country_url}"')
+
+        page = self.client.get(country_url)
+        self.assertSetEqual({plant.name for plant in page.context["plants"]}, {"Arfaj", "Hummayd"})
+        self.assertContains(page, "<h1>Kuwait</h1>", html=True)
+        self.assertContains(page, 'class="plant-card"', count=2)
 
     def test_search_saudi_plants_by_region_and_arabic_name(self):
         saudi_plants = self.client.get("/plants/search/", {"q": "Saudi Arabia"})
@@ -91,22 +122,29 @@ class PlantTests(TestCase):
             "used_for": "Cooking",
             "is_edible": "on",
         }
+        morocco = Country.objects.get(name="Morocco")
+        egypt = Country.objects.get(name="Egypt")
 
         with TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
             upload = SimpleUploadedFile("mint.png", image.getvalue(), content_type="image/png")
-            response = self.client.post("/plants/new/", {**fields, "image": upload})
+            response = self.client.post(
+                "/plants/new/", {**fields, "image": upload, "countries": [morocco.pk]}
+            )
             plant = Plant.objects.get(name="Spearmint")
             detail_url = f"/plants/{plant.pk}/detail/"
             self.assertRedirects(response, detail_url)
             self.assertTrue(plant.image.storage.exists(plant.image.name))
+            self.assertQuerySetEqual(plant.countries.all(), [morocco])
             self.assertContains(self.client.get(detail_url), "Riyadh time")
 
             fields["name"] = "Garden mint"
+            fields["countries"] = [morocco.pk, egypt.pk]
             response = self.client.post(f"/plants/{plant.pk}/update/", fields)
             self.assertRedirects(response, detail_url)
             plant.refresh_from_db()
             self.assertEqual(plant.name, "Garden mint")
             self.assertTrue(plant.image.storage.exists(plant.image.name))
+            self.assertQuerySetEqual(plant.countries.all(), [egypt, morocco])
 
             delete_url = f"/plants/{plant.pk}/delete/"
             self.assertContains(self.client.get(delete_url), "Delete Garden mint?")

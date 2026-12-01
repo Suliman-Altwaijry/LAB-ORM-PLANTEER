@@ -17,8 +17,8 @@
     <p class="result-count">
         {% blocktranslate count counter=plants|length %}{{ counter }} plant{% plural %}{{ counter }} plants{% endblocktranslate %}
     </p>
-    {% if request.GET.category or request.GET.is_edible %}
-        {% translate "No plants match these filters. Try a different category or edibility." as empty_text %}
+    {% if request.GET.category or request.GET.is_edible or request.GET.country %}
+        {% translate "No plants match these filters. Try a different combination." as empty_text %}
     {% else %}
         {% translate "There are no plants in the catalog yet." as empty_text %}
     {% endif %}

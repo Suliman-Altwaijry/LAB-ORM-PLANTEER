@@ -88,8 +88,26 @@ msgstr[3] "%(counter)s نباتات"
 msgstr[4] "%(counter)s نبتة"
 msgstr[5] "%(counter)s نبتة"
 
-msgid "No plants match these filters. Try a different category or edibility."
-msgstr "لا توجد نباتات تطابق هذه التصفية. جرّب فئة أخرى أو غيّر قابلية الأكل."
+msgid "No plants match these filters. Try a different combination."
+msgstr "لا توجد نباتات تطابق هذه التصفية. جرّب تركيبة أخرى."
+
+#: plants/forms.py templates/plants/card.html templates/plants/detail.html
+msgid "Native to"
+msgstr "الموطن الأصلي"
+
+msgid "All countries"
+msgstr "كل الدول"
+
+#: templates/plants/country.html
+#, python-format
+msgid "Plants native to %(country)s"
+msgstr "نباتات موطنها %(country)s"
+
+msgid "Plants native to"
+msgstr "نباتات موطنها"
+
+msgid "No plants in the catalog are native to this country yet."
+msgstr "لا توجد في الدليل بعد نباتات موطنها هذه الدولة."
 
 msgid "Edible"
 msgstr "صالحة للأكل"

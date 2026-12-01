@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}
+    {% blocktranslate with country=country.local_name %}Plants native to {{ country }}{% endblocktranslate %} | Planteer
+{% endblock %}
+
+{% block content %}
+    <a class="back-link" href="{% url 'plants:all' %}">{% translate "All plants" %}</a>
+    <div class="country-heading">
+        <img class="flag flag-large" src="{{ country.flag.url }}" alt="">
+        <div>
+            <p class="eyebrow">{% translate "Plants native to" %}</p>
+            <h1>{{ country.local_name }}</h1>
+        </div>
+    </div>
+    <p class="result-count">
+        {% blocktranslate count counter=plants|length %}{{ counter }} plant{% plural %}{{ counter }} plants{% endblocktranslate %}
+    </p>
+    {% translate "No plants in the catalog are native to this country yet." as empty_text %}
+    {% include "plants/grid.html" with empty_text=empty_text %}
+{% endblock %}

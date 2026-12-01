@@ -1,6 +1,39 @@
 from django.db import models
+from django.db.models import Value
+from django.db.models.functions import Coalesce, NullIf
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
+
+
+def is_arabic():
+    return (get_language() or "").startswith("ar")
+
+
+class CountryQuerySet(models.QuerySet):
+    def in_local_order(self):
+        """Alphabetical by the name visitors see (Arabic name when browsing in Arabic)."""
+        if is_arabic():
+            return self.order_by(Coalesce(NullIf("name_ar", Value("")), "name"))
+        return self.order_by("name")
+
+
+class Country(models.Model):
+    name = models.CharField(max_length=80, unique=True)
+    name_ar = models.CharField(max_length=80, blank=True)
+    flag = models.ImageField(upload_to="flags/")
+
+    objects = CountryQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "countries"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def local_name(self):
+        return self.name_ar if is_arabic() and self.name_ar else self.name
 
 
 class Plant(models.Model):
@@ -22,6 +55,7 @@ class Plant(models.Model):
     image = models.ImageField(upload_to="plants/")
     category = models.CharField(max_length=20, choices=Category.choices)
     is_edible = models.BooleanField(default=False)
+    countries = models.ManyToManyField(Country, related_name="plants", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -32,7 +66,7 @@ class Plant(models.Model):
 
     def _localized_text(self, field):
         original = getattr(self, field)
-        if (get_language() or "").startswith("ar"):
+        if is_arabic():
             return getattr(self, f"{field}_ar") or original
         return original
 

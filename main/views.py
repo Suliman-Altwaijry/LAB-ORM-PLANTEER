@@ -12,7 +12,8 @@ from .models import Contact
 
 @require_safe
 def home(request):
-    return render(request, "main/home.html", {"plants": Plant.objects.all()[:3]})
+    plants = Plant.objects.prefetch_related("countries")[:3]
+    return render(request, "main/home.html", {"plants": plants})
 
 
 @require_http_methods(["GET", "POST"])
