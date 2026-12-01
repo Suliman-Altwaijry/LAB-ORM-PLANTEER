@@ -1,0 +1,118 @@
+name: Deploy Planteer to GitHub Pages
+
+on:
+  push:
+    branches: [gh-pages]
+    paths: [.github/workflows/deploy-planteer.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b47a25928b525a41dbecba0a504ab00593264a87
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - name: Adapt the previous static exporter to the current catalog
+        run: |
+          exporter=2825710298e09d6f0da65f515e4907af975354b2
+          git fetch --depth=1 origin "$exporter"
+          for file in planteer/build_pages.py static/planteer/catalog.js templates/base.html templates/plants/all.html templates/plants/search_form.html; do
+            git show "$exporter:$file" > "$file"
+          done
+          python - <<'PY'
+          from pathlib import Path
+          import textwrap
+
+          def edit(path, before, after):
+              file = Path(path)
+              content = file.read_text(encoding="utf-8")
+              assert before in content, (path, before)
+              file.write_text(content.replace(before, after), encoding="utf-8")
+
+          def guard(path, start, end, indent):
+              file = Path(path)
+              content = file.read_text(encoding="utf-8")
+              first = content.index(start)
+              last = content.index(end, first)
+              conditional = indent + "{% if not pages_preview %}\n"
+              conditional += textwrap.indent(content[first:last], "    ")
+              conditional += indent + "{% endif %}\n"
+              file.write_text(content[:first] + conditional + content[last:], encoding="utf-8")
+
+          path = "planteer/build_pages.py"
+          edit(path, "from plants.models import Plant", "from plants.models import Country, Plant")
+          edit(path, "plants = list(Plant.objects.all())", 'plants = list(Plant.objects.prefetch_related("countries"))')
+          edit(path, "    for plant in plants:", '''    for country in Country.objects.all():
+                  pages.append((
+                      "plants:country", "plants/country.html", [country.pk],
+                      {"country": country, "plants": [plant for plant in plants if country in plant.countries.all()]},
+                  ))
+              for plant in plants:''')
+          edit(path, '{"plant": plant, "related": related}', '{"plant": plant, "related": related, "countries": plant.countries.in_local_order()}')
+          edit(path, '("static/planteer", "media/samples")', '("static/planteer", "media/samples", "media/flags")')
+
+          path = "templates/plants/detail.html"
+          guard(path, '            <div class="actions">', '        </section>', '            ')
+          guard(path, '    <section class="section" id="comments">', '{% endblock %}', '    ')
+          path = "templates/plants/all.html"
+          edit(path, "No plants match these filters. Try a different category or edibility.", "No plants match these filters. Try a different combination.")
+          edit(path, "request.GET.category or request.GET.is_edible", "request.GET.category or request.GET.is_edible or request.GET.country")
+          edit(path, '{% translate "Results" %}', '{% if LANGUAGE_BIDI %}النتائج{% else %}Results{% endif %}')
+          edit("templates/plants/card.html", '<article class="plant-card">', '''<article class="plant-card"{% if pages_preview %}
+              data-category="{{ plant.category }}"
+              data-edible="{{ plant.is_edible|yesno:'true,false' }}"
+              data-countries="{% for country in plant.countries.all %}{{ country.pk }}{% if not forloop.last %} {% endif %}{% endfor %}"
+              data-plant-search="{{ plant.name }} {{ plant.name_ar }} {{ plant.about }} {{ plant.about_ar }} {{ plant.used_for }} {{ plant.used_for_ar }}"
+          {% endif %}>''')
+
+          path = "static/planteer/catalog.js"
+          edit(path, '    queryField.value', '    const countryField = form.elements.namedItem("country");\n    countryField.value = params.get("country") ?? "";\n    queryField.value')
+          edit(path, '        card.hidden = !(nameMatches && categoryMatches && edibilityMatches);', '''        const countryMatches = !countryField.value || card.dataset.countries.split(" ").includes(countryField.value);
+                  card.hidden = !(nameMatches && categoryMatches && edibilityMatches && countryMatches);''')
+          file = Path("static/planteer/site.css")
+          css = file.read_text(encoding="utf-8").replace(".lang-switch button", ".lang-switch :is(button, a)")
+          file.write_text(css + """
+          .lang-switch a {
+              display: inline-grid;
+              place-items: center;
+              text-decoration: none;
+          }
+          .catalog-search {
+              grid-column: 1 / -1;
+          }
+          .plant-card[hidden] {
+              display: none;
+          }
+          """, encoding="utf-8")
+          PY
+      - name: Build the static catalog
+        run: python -m planteer.build_pages _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the static catalog
+        id: deployment
+        uses: actions/deploy-pages@v4
